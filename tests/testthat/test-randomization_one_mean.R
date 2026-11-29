@@ -4,7 +4,7 @@ test_that("one-mean randomization test works correctly", {
   
   set.seed(123)
   
-  result <- randomization_one_mean_test(
+  result <- sim.one.mean(
     x = x,
     mu0 = 15,
     alternative = "two.sided",

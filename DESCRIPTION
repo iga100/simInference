@@ -1,10 +1,11 @@
 
 Package: simInference
 Title: Simulation-Based Statistical Inference for Teaching
-Version: 0.1.1
+Version: 0.2.0
 Authors@R: person("Innocent", "Abaa", role = c("aut", "cre"), email = "iga100@juniata.edu")
 Description: Teaching-oriented functions for simulation-based hypothesis tests,
-    bootstrap confidence intervals, and chi-square simulation tests.
+    bootstrap confidence intervals, chi-square simulation tests, and
+    permutation-based one-way analysis of variance.
     Supports data-frame column expressions and ordinary vectors.
 License: MIT + file LICENSE
 Encoding: UTF-8

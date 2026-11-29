@@ -75,7 +75,7 @@
                             less = "Left-Sided",
                             greater = "Right-Sided",
                             two.sided = "Two-Sided"),
-                     " Randomization Test"))
+                     " Simulation-Based Test"))
   for (i in seq_len(n_bins)) {
     if (counts[i] > 0) {
       rect(edges[i], 0, edges[i + 1L], counts[i],
@@ -150,12 +150,12 @@
 
 # One-sample proportion randomization test
 
-randomization_one_prop_test <- function(
+sim.one.prop <- function(
     x,
     success = 1,
     p0,
     alternative = "two.sided",
-    reps = 10000,
+    reps = 1000,
     plot = FALSE,
     ci = FALSE,
     conf.level = 0.95,
@@ -380,7 +380,7 @@ randomization_one_prop_test <- function(
   # ============================================================
   
   cat("\n")
-  cat("Randomization Test for One Proportion\n")
+  cat("Simulation-Based One-Proportion Test\n")
   cat("========================================\n")
   
   cat(
@@ -425,6 +425,7 @@ randomization_one_prop_test <- function(
   
   # ============================================================
   # Display hypotheses
+  cat("\n")
   # ============================================================
   
   if (alternative == "less") {
@@ -474,13 +475,13 @@ randomization_one_prop_test <- function(
   
   
   cat(
-    "Number of randomizations:",
+    "\nNumber of simulations:",
     reps,
     "\n"
   )
   
   cat(
-    "Randomization p-value:",
+    "Simulation p-value:",
     round(
       p_value,
       4
@@ -560,11 +561,11 @@ randomization_one_prop_test <- function(
 # One-sample mean: null-centered bootstrap test
 
 
-randomization_one_mean_test <- function(
+sim.one.mean <- function(
     x,
     mu0,
     alternative = "two.sided",
-    reps = 10000,
+    reps = 1000,
     plot = FALSE,
     ci = FALSE,
     conf.level = 0.95,
@@ -703,7 +704,7 @@ randomization_one_mean_test <- function(
   # ============================================================
   
   cat("\n")
-  cat("Randomization Test for One Mean\n")
+  cat("Simulation-Based One-Mean Test\n")
   cat("========================================\n")
   
   cat(
@@ -726,6 +727,7 @@ randomization_one_mean_test <- function(
   
   
   # Display hypotheses
+  cat("\n")
   
   if (alternative == "less") {
     
@@ -772,13 +774,13 @@ randomization_one_mean_test <- function(
   
   
   cat(
-    "Number of randomizations:",
+    "\nNumber of simulations:",
     reps,
     "\n"
   )
   
   cat(
-    "Randomization p-value:",
+    "Simulation p-value:",
     round(p_value, 4),
     "\n"
   )
@@ -855,14 +857,14 @@ randomization_one_mean_test <- function(
 # Randomization test for two population proportions
 # ============================================================
 
-randomization_two_prop_test <- function(
+sim.two.prop <- function(
     x,
     group,
     success = 1,
     group1 = NULL,
     group2 = NULL,
     alternative = "two.sided",
-    reps = 10000,
+    reps = 1000,
     plot = FALSE,
     ci = FALSE,
     conf.level = 0.95,
@@ -1234,7 +1236,7 @@ randomization_two_prop_test <- function(
   # ============================================================
   
   cat("\n")
-  cat("Randomization Test for Two Proportions\n")
+  cat("Simulation-Based Two-Proportion Test\n")
   cat("============================================\n")
   
   cat(
@@ -1341,6 +1343,7 @@ randomization_two_prop_test <- function(
   
   # ============================================================
   # Display hypotheses
+  cat("\n")
   # ============================================================
   
   cat("\nHypotheses\n")
@@ -1390,13 +1393,13 @@ randomization_two_prop_test <- function(
   }
   
   cat(
-    "\nNumber of randomizations:",
+    "\nNumber of simulations:",
     reps,
     "\n"
   )
   
   cat(
-    "Randomization p-value:",
+    "Simulation p-value:",
     round(
       p_value,
       4
@@ -1477,13 +1480,13 @@ randomization_two_prop_test <- function(
 # Randomization test for two population means
 # ============================================================
 
-randomization_two_mean_test <- function(
+sim.two.mean <- function(
     x,
     group,
     group1 = NULL,
     group2 = NULL,
     alternative = "two.sided",
-    reps = 10000,
+    reps = 1000,
     plot = FALSE,
     ci = FALSE,
     conf.level = 0.95,
@@ -1823,7 +1826,7 @@ randomization_two_mean_test <- function(
   # ============================================================
   
   cat("\n")
-  cat("Randomization Test for Two Means\n")
+  cat("Simulation-Based Two-Mean Test\n")
   cat("============================================\n")
   
   
@@ -1918,6 +1921,7 @@ randomization_two_mean_test <- function(
   
   # ============================================================
   # Display hypotheses
+  cat("\n")
   # ============================================================
   
   cat("\nHypotheses\n")
@@ -1967,13 +1971,13 @@ randomization_two_mean_test <- function(
   }
   
   cat(
-    "\nNumber of randomizations:",
+    "\nNumber of simulations:",
     reps,
     "\n"
   )
   
   cat(
-    "Randomization p-value:",
+    "Simulation p-value:",
     round(
       p_value,
       4
@@ -2077,7 +2081,7 @@ print.bootstrap_ci_result <- function(x, ...) {
   invisible(x)
 }
 
-bootstrap_one_prop_ci <- function(x, success = "Yes", reps = 10000,
+boot.one.prop <- function(x, success = "Yes", reps = 1000,
                                   conf.level = 0.95,
                                   ci.method = c("percentile", "basic", "normal")) {
   ci.method <- unique(ci.method)
@@ -2095,7 +2099,7 @@ bootstrap_one_prop_ci <- function(x, success = "Yes", reps = 10000,
   .bootstrap_ci_result(estimate, boot, conf.level, ci.method, "proportion", c(0,1))
 }
 
-bootstrap_one_mean_ci <- function(x, reps = 10000, conf.level = 0.95,
+boot.one.mean <- function(x, reps = 1000, conf.level = 0.95,
                                   ci.method = c("percentile", "basic", "normal")) {
   ci.method <- unique(ci.method)
   reps <- .check_reps(reps)
@@ -2129,8 +2133,8 @@ bootstrap_one_mean_ci <- function(x, reps = 10000, conf.level = 0.95,
   list(a = a, b = b, group1 = group1, group2 = group2)
 }
 
-bootstrap_two_prop_ci <- function(x, group, success = "Yes", group1 = NULL,
-                                  group2 = NULL, reps = 10000,
+boot.two.prop <- function(x, group, success = "Yes", group1 = NULL,
+                                  group2 = NULL, reps = 1000,
                                   conf.level = 0.95,
                                   ci.method = c("percentile", "basic", "normal")) {
   ci.method <- unique(ci.method)
@@ -2151,8 +2155,8 @@ bootstrap_two_prop_ci <- function(x, group, success = "Yes", group1 = NULL,
                        paste0("difference in proportions (",g$group1," - ",g$group2,")"), c(-1,1))
 }
 
-bootstrap_two_mean_ci <- function(x, group, group1 = NULL, group2 = NULL,
-                                  reps = 10000, conf.level = 0.95,
+boot.two.mean <- function(x, group, group1 = NULL, group2 = NULL,
+                                  reps = 1000, conf.level = 0.95,
                                   ci.method = c("percentile", "basic", "normal")) {
   ci.method <- unique(ci.method)
   reps <- .check_reps(reps)
@@ -2248,8 +2252,9 @@ bootstrap_two_mean_ci <- function(x, group, group1 = NULL, group2 = NULL,
 }
 #' @export
 print.chisq_sim_result <- function(x, ...) {
-  cat(x$test, "\n", sep = "")
+  cat("Simulation-Based ", x$test, "\n\n", sep = "")
   cat(sprintf("Observed chi-square: %.4f\n", x$statistic))
+  cat(sprintf("\nNumber of simulations: %d\n", x$reps))
   cat(sprintf("Simulation p-value: %.5f (%d of %d extreme)\n",
               x$p_value, x$extreme_count, x$reps))
   invisible(x)
@@ -2257,7 +2262,7 @@ print.chisq_sim_result <- function(x, ...) {
 
 # Goodness-of-fit: observed category counts, hypothesized probabilities.
 # If p0 is omitted, equal category probabilities are assumed.
-chisq_gof <- function(observed, p0 = NULL, reps = 10000, plot = FALSE) {
+sim.chisq.gof <- function(observed, p0 = NULL, reps = 1000, plot = FALSE) {
   reps <- .check_reps(reps)
   if (!is.logical(plot) || length(plot) != 1L || is.na(plot))
     stop("plot must be TRUE or FALSE.")
@@ -2286,7 +2291,7 @@ chisq_gof <- function(observed, p0 = NULL, reps = 10000, plot = FALSE) {
 
 # Independence: two categorical vectors, or a contingency table.
 # Permuting one variable preserves the observed row/column totals.
-chisq_ind <- function(x, y = NULL, reps = 10000, plot = FALSE) {
+sim.chisq.ind <- function(x, y = NULL, reps = 1000, plot = FALSE) {
   reps <- .check_reps(reps)
   if (!is.logical(plot) || length(plot) != 1L || is.na(plot))
     stop("plot must be TRUE or FALSE.")
@@ -2351,77 +2356,89 @@ chisq_ind <- function(x, y = NULL, reps = 10000, plot = FALSE) {
   eval(expr, envir = caller)
 }
 
-.original_randomization_one_prop_test <- randomization_one_prop_test
-randomization_one_prop_test <- function(x, success = 1, p0, alternative = "two.sided", reps = 10000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+.original_sim.one.prop <- sim.one.prop
+sim.one.prop <- function(x, success = 1, p0, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
-  .original_randomization_one_prop_test(x = resolved_x, success = success, p0 = p0, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
+  .original_sim.one.prop(x = resolved_x, success = success, p0 = p0, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
 }
 
-.original_randomization_one_mean_test <- randomization_one_mean_test
-randomization_one_mean_test <- function(x, mu0, alternative = "two.sided", reps = 10000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+.original_sim.one.mean <- sim.one.mean
+sim.one.mean <- function(x, mu0, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
-  .original_randomization_one_mean_test(x = resolved_x, mu0 = mu0, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
+  .original_sim.one.mean(x = resolved_x, mu0 = mu0, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
 }
 
-.original_randomization_two_prop_test <- randomization_two_prop_test
-randomization_two_prop_test <- function(x, group, success = 1, group1 = NULL, group2 = NULL, alternative = "two.sided", reps = 10000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
-  caller <- parent.frame()
-  resolved_x <- .resolve_sim_column(substitute(x), data, caller)
-  resolved_group <- .resolve_sim_column(substitute(group), data, caller)
-  .original_randomization_two_prop_test(x = resolved_x, group = resolved_group, success = success, group1 = group1, group2 = group2, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
-}
-
-.original_randomization_two_mean_test <- randomization_two_mean_test
-randomization_two_mean_test <- function(x, group, group1 = NULL, group2 = NULL, alternative = "two.sided", reps = 10000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+.original_sim.two.prop <- sim.two.prop
+sim.two.prop <- function(x, group, success = 1, group1 = NULL, group2 = NULL, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_group <- .resolve_sim_column(substitute(group), data, caller)
-  .original_randomization_two_mean_test(x = resolved_x, group = resolved_group, group1 = group1, group2 = group2, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
+  .original_sim.two.prop(x = resolved_x, group = resolved_group, success = success, group1 = group1, group2 = group2, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
 }
 
-.original_bootstrap_one_prop_ci <- bootstrap_one_prop_ci
-bootstrap_one_prop_ci <- function(x, success = "Yes", reps = 10000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
-  caller <- parent.frame()
-  resolved_x <- .resolve_sim_column(substitute(x), data, caller)
-  .original_bootstrap_one_prop_ci(x = resolved_x, success = success, reps = reps, conf.level = conf.level, ci.method = ci.method)
-}
-
-.original_bootstrap_one_mean_ci <- bootstrap_one_mean_ci
-bootstrap_one_mean_ci <- function(x, reps = 10000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
-  caller <- parent.frame()
-  resolved_x <- .resolve_sim_column(substitute(x), data, caller)
-  .original_bootstrap_one_mean_ci(x = resolved_x, reps = reps, conf.level = conf.level, ci.method = ci.method)
-}
-
-.original_bootstrap_two_prop_ci <- bootstrap_two_prop_ci
-bootstrap_two_prop_ci <- function(x, group, success = "Yes", group1 = NULL, group2 = NULL, reps = 10000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+.original_sim.two.mean <- sim.two.mean
+sim.two.mean <- function(x, group, group1 = NULL, group2 = NULL, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_group <- .resolve_sim_column(substitute(group), data, caller)
-  .original_bootstrap_two_prop_ci(x = resolved_x, group = resolved_group, success = success, group1 = group1, group2 = group2, reps = reps, conf.level = conf.level, ci.method = ci.method)
+  .original_sim.two.mean(x = resolved_x, group = resolved_group, group1 = group1, group2 = group2, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
 }
 
-.original_bootstrap_two_mean_ci <- bootstrap_two_mean_ci
-bootstrap_two_mean_ci <- function(x, group, group1 = NULL, group2 = NULL, reps = 10000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+.original_boot.one.prop <- boot.one.prop
+boot.one.prop <- function(x, success = "Yes", reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+  caller <- parent.frame()
+  resolved_x <- .resolve_sim_column(substitute(x), data, caller)
+  .original_boot.one.prop(x = resolved_x, success = success, reps = reps, conf.level = conf.level, ci.method = ci.method)
+}
+
+.original_boot.one.mean <- boot.one.mean
+boot.one.mean <- function(x, reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+  caller <- parent.frame()
+  resolved_x <- .resolve_sim_column(substitute(x), data, caller)
+  .original_boot.one.mean(x = resolved_x, reps = reps, conf.level = conf.level, ci.method = ci.method)
+}
+
+.original_boot.two.prop <- boot.two.prop
+boot.two.prop <- function(x, group, success = "Yes", group1 = NULL, group2 = NULL, reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_group <- .resolve_sim_column(substitute(group), data, caller)
-  .original_bootstrap_two_mean_ci(x = resolved_x, group = resolved_group, group1 = group1, group2 = group2, reps = reps, conf.level = conf.level, ci.method = ci.method)
+  .original_boot.two.prop(x = resolved_x, group = resolved_group, success = success, group1 = group1, group2 = group2, reps = reps, conf.level = conf.level, ci.method = ci.method)
 }
 
-.original_chisq_gof <- chisq_gof
-chisq_gof <- function(observed, p0 = NULL, reps = 10000, plot = FALSE, data = NULL) {
+.original_boot.two.mean <- boot.two.mean
+boot.two.mean <- function(x, group, group1 = NULL, group2 = NULL, reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+  caller <- parent.frame()
+  resolved_x <- .resolve_sim_column(substitute(x), data, caller)
+  resolved_group <- .resolve_sim_column(substitute(group), data, caller)
+  .original_boot.two.mean(x = resolved_x, group = resolved_group, group1 = group1, group2 = group2, reps = reps, conf.level = conf.level, ci.method = ci.method)
+}
+
+.original_sim.chisq.gof <- sim.chisq.gof
+sim.chisq.gof <- function(observed, p0 = NULL, reps = 1000, plot = FALSE, data = NULL) {
   caller <- parent.frame()
   resolved_observed <- .resolve_sim_column(substitute(observed), data, caller)
-  .original_chisq_gof(observed = resolved_observed, p0 = p0, reps = reps, plot = plot)
+  .original_sim.chisq.gof(observed = resolved_observed, p0 = p0, reps = reps, plot = plot)
 }
 
-.original_chisq_ind <- chisq_ind
-chisq_ind <- function(x, y = NULL, reps = 10000, plot = FALSE, data = NULL) {
+.original_sim.chisq.ind <- sim.chisq.ind
+sim.chisq.ind <- function(x, y = NULL, reps = 1000, plot = FALSE, data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_y <- if (missing(y) || identical(substitute(y), quote(NULL))) NULL else .resolve_sim_column(substitute(y), data, caller)
-  .original_chisq_ind(x = resolved_x, y = resolved_y, reps = reps, plot = plot)
+  .original_sim.chisq.ind(x = resolved_x, y = resolved_y, reps = reps, plot = plot)
 }
+
+# Backward-compatible names for existing teaching materials.
+randomization_one_prop_test <- sim.one.prop
+randomization_two_prop_test <- sim.two.prop
+randomization_one_mean_test <- sim.one.mean
+randomization_two_mean_test <- sim.two.mean
+chisq_gof <- sim.chisq.gof
+chisq_ind <- sim.chisq.ind
+bootstrap_one_prop_ci <- boot.one.prop
+bootstrap_two_prop_ci <- boot.two.prop
+bootstrap_one_mean_ci <- boot.one.mean
+bootstrap_two_mean_ci <- boot.two.mean

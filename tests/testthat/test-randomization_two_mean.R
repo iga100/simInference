@@ -11,7 +11,7 @@ test_that("two-mean randomization test works correctly", {
   
   set.seed(123)
   
-  result <- randomization_two_mean_test(
+  result <- sim.two.mean(
     x = x,
     group = group,
     group1 = "A",

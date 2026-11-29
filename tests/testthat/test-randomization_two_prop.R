@@ -11,7 +11,7 @@ test_that("two-proportion randomization test works correctly", {
   
   set.seed(123)
   
-  result <- randomization_two_prop_test(
+  result <- sim.two.prop(
     x = x,
     group = group,
     success = 1,

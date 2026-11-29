@@ -4,7 +4,7 @@ test_that("one-proportion randomization test works", {
   
   set.seed(123)
   
-  result <- randomization_one_prop_test(
+  result <- sim.one.prop(
     x = x,
     success = "Yes",
     p0 = 0.60,
