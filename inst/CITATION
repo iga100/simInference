@@ -1,0 +1,9 @@
+bibentry(
+  bibtype = "Manual",
+  key = "Abaa2026simInference",
+  title = "simInference: Simulation-Based Statistical Inference",
+  author = person("Innocent", "Abaa"),
+  year = "2026",
+  note = paste("R package version", meta$Version),
+  url = "https://github.com/iga100/simInference"
+)

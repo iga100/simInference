@@ -7,6 +7,8 @@ test_that("ANOVA agrees with classical observed F and sums of squares", {
   expect_s3_class(r, "anova_sim_result")
   expect_equal(r$statistic, unname(a[1, "F value"]))
   expect_equal(r$anova_table$SS, c(250,30,280))
+  expect_equal(r$anova_table$Source, c("Between Groups", "Error", "Total"))
+  expect_equal(r$anova_table$MS, c(125, 2.5, NA_real_))
   expect_equal(r$anova_table$DF, c(2,12,14))
   expect_equal(r$p_value, (r$extreme_count + 1)/101)
   expect_length(r$simulated_statistics, 100)
@@ -37,4 +39,31 @@ test_that("ANOVA handles infinite F and plots", {
   expect_equal(r$extreme_count, sum(is.infinite(r$simulated_statistics)))
   expect_equal(r$p_value, (r$extreme_count + 1)/51)
   expect_output(print(r), "ANOVA Table")
+})
+
+test_that("ANOVA console summary is formatted without redundant statistics", {
+  set.seed(123)
+  r <- sim.anova(c(12,15,14,16,18,20,17,19,22,25,23,24),
+                 rep(c("A", "B", "C"), each = 4), reps = 20)
+  out <- paste(capture.output(print(r)), collapse = "\n")
+  expect_match(out, "Simulation-Based One-Way Analysis of Variance", fixed = TRUE)
+  expect_match(out, "Sample size:", fixed = TRUE)
+  expect_match(out, "H0: All population means are equal.", fixed = TRUE)
+  expect_match(out, "Ha: At least one population mean differs.", fixed = TRUE)
+  expect_match(out, "41.1600", fixed = TRUE)
+  expect_match(out, "Extreme outcomes:", fixed = TRUE)
+  expect_false(grepl("P_value|Observed F-statistic:", out))
+  expect_true("P_value" %in% names(r$anova_table))
+})
+
+
+test_that("ANOVA table prints blank cells while retaining numeric missing values", {
+  r <- sim.anova(c(1, 2, 4, 5, 7), c("A", "A", "B", "B", "C"), reps = 20)
+  expect_s3_class(r$anova_table, "data.frame")
+  expect_true(is.numeric(r$anova_table$MS))
+  expect_true(is.na(r$anova_table$MS[3]))
+  expect_true(is.na(r$anova_table$F[2]))
+  expect_true(is.na(r$anova_table$P_value[3]))
+  expect_false(any(grepl("\\bNA\\b", capture.output(print(r$anova_table)))))
+  expect_false(any(grepl("\\bNA\\b", capture.output(print(r)))))
 })

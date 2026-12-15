@@ -53,3 +53,19 @@ test_that("two-proportion bootstrap CI works correctly", {
   )
   
 })
+
+test_that("two-proportion bootstrap reports group summaries and validates inputs", {
+  x <- c(1, 1, 0, 1, 1, 0, 0, 1, 0, 0)
+  group <- factor(rep(c("A", "B"), each = 5), levels = c("B", "A"))
+  result <- boot.two.prop(x, group, reps = 100)
+  expect_equal(result$group1, "B")
+  expect_equal(result$estimate, -0.6)
+  expect_equal(result$n1, 5)
+  expect_equal(result$successes1, 1)
+  expect_equal(result$failures2, 1)
+  expect_equal(result$p_hat2, 0.8)
+  expect_output(print(result), "Observed difference \\(B - A\\):")
+  expect_error(boot.two.prop(x, group, group1 = "A"), "Specify both")
+  x[1] <- 2
+  expect_error(boot.two.prop(x, group), "at most two")
+})
