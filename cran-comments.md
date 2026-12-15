@@ -15,15 +15,20 @@ This is the initial CRAN submission of simInference, version 0.2.0.
 
 ## R CMD check results
 
-Local Windows:
-0 errors | 0 warnings | 1 NOTE
+Local Windows (final source package):
+0 errors | 0 warnings | 2 NOTEs
 
-The NOTE concerns current-time verification:
+The first NOTE concerns the initial CRAN submission:
+
+    New submission
+
+The second NOTE concerns current-time verification:
 
     checking for future file timestamps ... NOTE
     unable to verify current time
 
-This appears to be related to the local checking environment.
+The second NOTE appears to be related to the local checking
+environment.
 
 Win-builder (R-release and R-devel):
 0 errors | 0 warnings | 1 NOTE
