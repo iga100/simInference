@@ -1,18 +1,23 @@
-
 Package: simInference
-Title: Simulation-Based Statistical Inference for Teaching
+Title: Simulation-Based Statistical Inference
 Version: 0.2.0
-Authors@R: person("Innocent", "Abaa", role = c("aut", "cre"), email = "iga100@juniata.edu")
-Description: Teaching-oriented functions for simulation-based hypothesis tests,
-    bootstrap confidence intervals, chi-square simulation tests, and
-    permutation-based one-way analysis of variance.
-    Supports data-frame column expressions and ordinary vectors.
+Authors@R: person("Innocent", "Abaa",
+    role = c("aut", "cre"),
+    email = "iga100@juniata.edu")
+Description: Provides simulation-based methods for statistical inference,
+    including hypothesis tests for means and proportions, chi-square
+    goodness-of-fit and independence tests, permutation-based analysis
+    of variance, and bootstrap confidence intervals using the percentile,
+    basic, and normal methods. Supports visualization of simulated null
+    distributions and accepts both vectors and data-frame column
+    expressions. Designed for statistics education and applied
+    statistical analysis.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Depends: R (>= 4.0.0)
-LazyData: false
+URL: https://github.com/iga100/simInference
+BugReports: https://github.com/iga100/simInference/issues
 Config/roxygen2/version: 8.1.1
 Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
-

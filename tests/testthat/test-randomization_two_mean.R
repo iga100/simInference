@@ -36,3 +36,24 @@ test_that("two-mean randomization test works correctly", {
   )
   
 })
+
+test_that("two-mean results use standardized names and bootstrap differences", {
+  set.seed(123)
+  x <- c(12, 15, 14, 16, 18, 20, 17, 19)
+  g <- rep(c("A", "B"), each = 4)
+  r <- sim.two.mean(x, g, reps = 100, ci = TRUE)
+  expect_equal(r$observed_difference, -4.25)
+  expect_length(r$simulated_statistics, 100)
+  expect_length(r$ci_bootstrap, 100)
+  expect_equal(r$p_value, (r$extreme_count + 1)/101)
+  expect_false(any(c("difference", "difference_random",
+                     "randomization_distribution") %in% names(r)))
+})
+
+test_that("constant groups warn about degenerate bootstrap intervals", {
+  x <- rep(c(10, 15), each = 3)
+  g <- rep(c("A", "B"), each = 3)
+  expect_warning(r <- sim.two.mean(x, g, reps = 100, ci = TRUE),
+                 "bootstrap confidence intervals are degenerate")
+  expect_equal(r$ci_bootstrap, rep(-5, 100))
+})

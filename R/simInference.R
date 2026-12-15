@@ -23,6 +23,27 @@
   as.character(value)
 }
 
+# Resolve success only after removing incomplete observations.
+.resolve_success <- function(x, success) {
+  if (!is.atomic(x) || is.complex(x) || !is.null(dim(x)))
+    stop("x must be an atomic categorical or numeric vector.")
+  values <- unique(as.character(x))
+  binary <- is.numeric(x) && all(x %in% c(0, 1))
+  logical_data <- is.logical(x)
+  if (is.null(success)) {
+    if (binary) success <- 1
+    else if (logical_data) success <- TRUE
+    else stop("Please specify the success category using 'success'. Available categories: ",
+              paste(shQuote(values), collapse = ", "), ".", call. = FALSE)
+  }
+  success <- .check_scalar_label(success, "success")
+  allowed <- if (binary) c("0", "1") else if (logical_data) c("FALSE", "TRUE") else if (is.factor(x)) levels(x) else values
+  if (!success %in% allowed)
+    stop("The success category was not found. Available categories: ",
+         paste(shQuote(allowed), collapse = ", "), ".", call. = FALSE)
+  success
+}
+
 # Floating-point tolerance is scaled to the magnitude of the compared values.
 .is_extreme <- function(simulated, observed, null_value, alternative) {
   tolerance <- 64 * .Machine$double.eps *
@@ -32,75 +53,6 @@
          greater = simulated >= observed - tolerance,
          two.sided = abs(simulated - null_value) >=
            abs(observed - null_value) - tolerance)
-}
-
-# Plot a histogram whose bin boundaries include the test cutoffs.
-# Boundary observations are assigned to the extreme-side bin, so
-# red bars never extend into the non-extreme region.
-.plot_randomization_hist <- function(simulated, extreme, null_value,
-                                     observed, alternative, xlab,
-                                     breaks = 30) {
-  base_hist <- hist(simulated, breaks = breaks, plot = FALSE)
-  distance <- abs(observed - null_value)
-  cutoffs <- switch(alternative,
-                    less = observed,
-                    greater = observed,
-                    two.sided = c(null_value - distance,
-                                  null_value + distance))
-  # Ensure every cutoff inside the data range is a bin boundary.
-  inside <- cutoffs[cutoffs > min(base_hist$breaks) &
-                      cutoffs < max(base_hist$breaks)]
-  edges <- sort(unique(c(base_hist$breaks, inside)))
-  n_bins <- length(edges) - 1L
-
-  # Left-closed bins by default. Move exact left-cutoff observations
-  # into the bin on the left for a two-sided or left-sided test.
-  bin <- findInterval(simulated, edges, rightmost.closed = TRUE)
-  left_cutoff <- if (alternative == "two.sided") min(cutoffs) else observed
-  if (alternative != "greater") {
-    on_left <- extreme & simulated == left_cutoff &
-      left_cutoff %in% edges
-    bin[on_left] <- pmax(1L, bin[on_left] - 1L)
-  }
-  counts <- tabulate(bin, nbins = n_bins)
-  red_counts <- tabulate(bin[extreme], nbins = n_bins)
-
-  # Use equal-width count bars with their true widths; the underlying
-  # histogram object retains the correct counts and bin boundaries.
-  ymax <- max(1, counts) * 1.12
-  plot(range(edges), c(0, ymax), type = "n", xlab = xlab,
-       ylab = "Number of simulations",
-       bty = "l",
-       main = paste0(switch(alternative,
-                            less = "Left-Sided",
-                            greater = "Right-Sided",
-                            two.sided = "Two-Sided"),
-                     " Simulation-Based Test"))
-  for (i in seq_len(n_bins)) {
-    if (counts[i] > 0) {
-      rect(edges[i], 0, edges[i + 1L], counts[i],
-           col = "lightgray", border = "white")
-    }
-    if (red_counts[i] > 0) {
-      # All bins lie wholly on one side of the cutoff(s).
-      rect(edges[i], 0, edges[i + 1L], red_counts[i],
-           col = "tomato", border = "white")
-    }
-  }
-  abline(v = null_value, col = "black", lwd = 1.5, lty = 2)
-  if (alternative == "two.sided") {
-    abline(v = cutoffs, col = "blue", lwd = 1.2)
-  } else {
-    abline(v = observed, col = "blue", lwd = 1.2)
-  }
-  legend("topright", c("Extreme outcomes", "Non-extreme outcomes",
-                       "Cutoff(s)", "Null value"),
-         fill = c("tomato", "lightgray", NA, NA),
-         border = c("white", "white", NA, NA),
-         lty = c(NA, NA, 1, 2),
-         col = c(NA, NA, "blue", "black"), bty = "n", cex = 0.8)
-  invisible(list(breaks = edges, counts = counts,
-                 extreme_counts = red_counts))
 }
 
 # Optional bootstrap confidence intervals are calculated from
@@ -152,7 +104,7 @@
 
 sim.one.prop <- function(
     x,
-    success = 1,
+    success = NULL,
     p0,
     alternative = "two.sided",
     reps = 1000,
@@ -168,7 +120,6 @@ sim.one.prop <- function(
   alternative <- .check_alternative(alternative)
   reps <- .check_reps(reps)
   .check_ci_options(ci, conf.level, ci.method)
-  success <- .check_scalar_label(success, "success")
 
   # ============================================================
   # Remove missing values
@@ -190,11 +141,7 @@ sim.one.prop <- function(
     )
   }
   
-  if (length(success) != 1) {
-    stop(
-      "Specify exactly one value as the success category."
-    )
-  }
+
   
   if (!is.numeric(p0) ||
       length(p0) != 1 ||
@@ -236,6 +183,7 @@ sim.one.prop <- function(
   # The value specified in "success" is coded as 1.
   # All other values are coded as 0.
   
+  success <- .resolve_success(x, success)
   x_binary <- as.integer(
     as.character(x) ==
       as.character(success)
@@ -379,117 +327,26 @@ sim.one.prop <- function(
   # Display results
   # ============================================================
   
-  cat("\n")
-  cat("Simulation-Based One-Proportion Test\n")
-  cat("========================================\n")
-  
-  cat(
-    "Sample size:",
-    n,
-    "\n"
-  )
-  
-  cat(
-    "Success category:",
-    success,
-    "\n"
-  )
-  
-  cat(
-    "Number of successes:",
-    successes,
-    "\n"
-  )
-  
-  cat(
-    "Number of failures:",
-    failures,
-    "\n"
-  )
-  
-  cat(
-    "Observed sample proportion:",
-    round(
-      p_hat,
-      4
-    ),
-    "\n"
-  )
-  
-  cat(
-    "Hypothesized proportion:",
-    p0,
-    "\n"
-  )
-  
-  
-  # ============================================================
-  # Display hypotheses
-  cat("\n")
-  # ============================================================
-  
-  if (alternative == "less") {
-    
-    cat(
-      "H0: p =",
-      p0,
-      "\n"
-    )
-    
-    cat(
-      "Ha: p <",
-      p0,
-      "\n"
-    )
-    
-    
-  } else if (alternative == "greater") {
-    
-    cat(
-      "H0: p =",
-      p0,
-      "\n"
-    )
-    
-    cat(
-      "Ha: p >",
-      p0,
-      "\n"
-    )
-    
-    
-  } else {
-    
-    cat(
-      "H0: p =",
-      p0,
-      "\n"
-    )
-    
-    cat(
-      "Ha: p !=",
-      p0,
-      "\n"
-    )
+  title <- "Simulation-Based One-Proportion Test"
+  cat("\n", title, "\n\n", sep = "")
+  display <- function(label, value) {
+    cat(sprintf("%-28s %s\n", paste0(label, ":"), value))
   }
-  
-  
-  cat(
-    "\nNumber of simulations:",
-    reps,
-    "\n"
-  )
-  
-  cat(
-    "Simulation p-value:",
-    round(
-      p_value,
-      4
-    ),
-    "\n"
-  )
-  
-  
+  display("Sample size", n)
+  display("Success category", success)
+  display("Number of successes", successes)
+  display("Number of failures", failures)
+  display("Observed proportion", sprintf("%.4f", p_hat))
+  display("Hypothesized proportion", sprintf("%.4f", p0))
+
+  operator <- switch(alternative, less = "<", greater = ">", two.sided = "!=")
+  cat("\nH0: p = ", p0, "\nHa: p ", operator, " ", p0, "\n\n", sep = "")
+  display("Number of simulations", reps)
+  display("Extreme outcomes", extreme_count)
+  display("Simulation p-value", if (p_value < 0.0001) {
+    formatC(p_value, format = "e", digits = 4)
+  } else sprintf("%.4f", p_value))
+
   # ============================================================
   # Optional confidence interval: bootstrap the observed data, not H0.
   # This does not alter the null simulation or its p-value.
@@ -499,7 +356,15 @@ sim.one.prop <- function(
   if (ci) {
   ci_bootstrap <- stats::rbinom(reps, size = n, prob = p_hat) / n
     ci_result <- .bootstrap_interval(ci_bootstrap, conf.level, p_hat, ci.method)
-    .print_ci(ci_result, conf.level, "proportion", ci.method)
+    ci_result$Lower <- pmax(0, pmin(1, ci_result$Lower))
+    ci_result$Upper <- pmax(0, pmin(1, ci_result$Upper))
+    cat("\n", format(100 * conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(ci_result$Method, 1, 1)),
+                              substring(ci_result$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display,
+                ci_result$Lower, ci_result$Upper), sep = "")
   }
 
   # ============================================================
@@ -508,8 +373,9 @@ sim.one.prop <- function(
   
   # Flag individual simulated outcomes, not histogram midpoints.
   if (plot) {
-  .plot_randomization_hist(p_random, extreme, p0, p_hat,
-                             alternative, "Randomized Sample Proportions", breaks = 30)
+  .plot_simulation(p_random, extreme, p_hat, p_value,
+    "Simulation-Based One-Proportion Test", "Simulated Sample Proportion",
+    null_value = p0, alternative = alternative, proportion_plot = TRUE)
   }
 
 
@@ -548,9 +414,7 @@ sim.one.prop <- function(
       reps = reps,
       
       # Randomization distribution
-      p_random = p_random,
-      
-      randomization_distribution = p_random
+      simulated_statistics = p_random
       
     )
   )
@@ -703,89 +567,21 @@ sim.one.mean <- function(
   # Display results
   # ============================================================
   
-  cat("\n")
-  cat("Simulation-Based One-Mean Test\n")
-  cat("========================================\n")
-  
-  cat(
-    "Sample size:",
-    n,
-    "\n"
-  )
-  
-  cat(
-    "Observed sample mean:",
-    round(xbar, 4),
-    "\n"
-  )
-  
-  cat(
-    "Hypothesized mean:",
-    mu0,
-    "\n"
-  )
-  
-  
-  # Display hypotheses
-  cat("\n")
-  
-  if (alternative == "less") {
-    
-    cat(
-      "H0: mu =",
-      mu0,
-      "\n"
-    )
-    
-    cat(
-      "Ha: mu <",
-      mu0,
-      "\n"
-    )
-    
-  } else if (alternative == "greater") {
-    
-    cat(
-      "H0: mu =",
-      mu0,
-      "\n"
-    )
-    
-    cat(
-      "Ha: mu >",
-      mu0,
-      "\n"
-    )
-    
-  } else {
-    
-    cat(
-      "H0: mu =",
-      mu0,
-      "\n"
-    )
-    
-    cat(
-      "Ha: mu !=",
-      mu0,
-      "\n"
-    )
+  cat("\nSimulation-Based One-Mean Test\n\n")
+  display <- function(label, value) {
+    cat(sprintf("%-28s %s\n", paste0(label, ":"), value))
   }
-  
-  
-  cat(
-    "\nNumber of simulations:",
-    reps,
-    "\n"
-  )
-  
-  cat(
-    "Simulation p-value:",
-    round(p_value, 4),
-    "\n"
-  )
-  
-  
+  display("Sample size", n)
+  display("Observed sample mean", sprintf("%.4f", xbar))
+  display("Hypothesized mean", sprintf("%.4f", mu0))
+  operator <- switch(alternative, less = "<", greater = ">", two.sided = "!=")
+  cat("\nH0: mu = ", mu0, "\nHa: mu ", operator, " ", mu0, "\n\n", sep = "")
+  display("Number of simulations", reps)
+  display("Extreme outcomes", extreme_count)
+  display("Simulation p-value", if (p_value < 0.0001) {
+    formatC(p_value, format = "e", digits = 4)
+  } else sprintf("%.4f", p_value))
+
   # ============================================================
   # Optional confidence interval: bootstrap the observed data, not H0.
   # This does not alter the null simulation or its p-value.
@@ -795,7 +591,13 @@ sim.one.mean <- function(
   if (ci) {
   ci_bootstrap <- replicate(reps, mean(sample(x, size = n, replace = TRUE)))
     ci_result <- .bootstrap_interval(ci_bootstrap, conf.level, xbar, ci.method)
-    .print_ci(ci_result, conf.level, "mean", ci.method)
+    cat("\n", format(100 * conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(ci_result$Method, 1, 1)),
+                              substring(ci_result$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display,
+                ci_result$Lower, ci_result$Upper), sep = "")
   }
 
   # ============================================================
@@ -804,8 +606,9 @@ sim.one.mean <- function(
   
   # Flag individual simulated outcomes, not histogram midpoints.
   if (plot) {
-  .plot_randomization_hist(mean_random, extreme, mu0, xbar,
-                             alternative, "Randomized Sample Means", breaks = 40)
+  .plot_simulation(mean_random, extreme, xbar, p_value,
+    "Simulation-Based One-Mean Test", "Simulated Sample Mean",
+    null_value = mu0, alternative = alternative)
   }
 
 
@@ -840,9 +643,7 @@ sim.one.mean <- function(
       x_null = x_null,
       
       # Randomization distribution
-      mean_random = mean_random,
-      
-      randomization_distribution = mean_random
+      simulated_statistics = mean_random
       
     )
   )
@@ -860,7 +661,7 @@ sim.one.mean <- function(
 sim.two.prop <- function(
     x,
     group,
-    success = 1,
+    success = NULL,
     group1 = NULL,
     group2 = NULL,
     alternative = "two.sided",
@@ -877,7 +678,6 @@ sim.two.prop <- function(
   alternative <- .check_alternative(alternative)
   reps <- .check_reps(reps)
   .check_ci_options(ci, conf.level, ci.method)
-  success <- .check_scalar_label(success, "success")
   if (!is.null(group1)) group1 <- .check_scalar_label(group1, "group1")
   if (!is.null(group2)) group2 <- .check_scalar_label(group2, "group2")
 
@@ -897,9 +697,7 @@ sim.two.prop <- function(
     stop("x and group must have the same length.")
   }
   
-  if (length(success) != 1) {
-    stop("Specify exactly one success category.")
-  }
+
   
   if (!alternative %in% c(
     "less",
@@ -953,11 +751,11 @@ sim.two.prop <- function(
     as.character(x)
   )
   
-  if (length(response_values) != 2) {
+  if (length(response_values) > 2) {
     
     stop(
       paste0(
-        "The response variable must contain exactly two categories. ",
+        "The response variable must contain at most two categories. ",
         "The available values are: ",
         paste(
           response_values,
@@ -967,22 +765,8 @@ sim.two.prop <- function(
     )
   }
   
-  if (!as.character(success) %in% response_values) {
-    
-    stop(
-      paste0(
-        "The success category '",
-        success,
-        "' was not found. Available values are: ",
-        paste(
-          response_values,
-          collapse = ", "
-        )
-      )
-    )
-  }
-  
-  
+  success <- .resolve_success(x, success)
+
   # ============================================================
   # Convert response to 0/1
   # ============================================================
@@ -1235,179 +1019,34 @@ sim.two.prop <- function(
   # Display results
   # ============================================================
   
-  cat("\n")
-  cat("Simulation-Based Two-Proportion Test\n")
-  cat("============================================\n")
-  
-  cat(
-    "Success category:",
-    as.character(success),
-    "\n"
-  )
-  
-  
-  # ------------------------------------------------------------
-  # Group 1
-  # ------------------------------------------------------------
-  
-  cat(
-    "\nGroup 1:",
-    group1,
-    "\n"
-  )
-  
-  cat(
-    "Sample size:",
-    n1,
-    "\n"
-  )
-  
-  cat(
-    "Number of successes:",
-    successes1,
-    "\n"
-  )
-  
-  cat(
-    "Number of failures:",
-    failures1,
-    "\n"
-  )
-  
-  cat(
-    "Sample proportion:",
-    round(
-      p_hat1,
-      4
-    ),
-    "\n"
-  )
-  
-  
-  # ------------------------------------------------------------
-  # Group 2
-  # ------------------------------------------------------------
-  
-  cat(
-    "\nGroup 2:",
-    group2,
-    "\n"
-  )
-  
-  cat(
-    "Sample size:",
-    n2,
-    "\n"
-  )
-  
-  cat(
-    "Number of successes:",
-    successes2,
-    "\n"
-  )
-  
-  cat(
-    "Number of failures:",
-    failures2,
-    "\n"
-  )
-  
-  cat(
-    "Sample proportion:",
-    round(
-      p_hat2,
-      4
-    ),
-    "\n"
-  )
-  
-  
-  # ------------------------------------------------------------
-  # Observed difference
-  # ------------------------------------------------------------
-  
-  cat(
-    "\nObserved difference (",
-    group1,
-    " - ",
-    group2,
-    "): ",
-    round(
-      observed_difference,
-      4
-    ),
-    "\n",
-    sep = ""
-  )
-  
-  
-  # ============================================================
-  # Display hypotheses
-  cat("\n")
-  # ============================================================
-  
-  cat("\nHypotheses\n")
-  cat("--------------------------------------------\n")
-  
-  cat(
-    "H0: p_",
-    group1,
-    " - p_",
-    group2,
-    " = 0\n",
-    sep = ""
-  )
-  
-  if (alternative == "less") {
-    
-    cat(
-      "Ha: p_",
-      group1,
-      " - p_",
-      group2,
-      " < 0\n",
-      sep = ""
-    )
-    
-  } else if (alternative == "greater") {
-    
-    cat(
-      "Ha: p_",
-      group1,
-      " - p_",
-      group2,
-      " > 0\n",
-      sep = ""
-    )
-    
-  } else {
-    
-    cat(
-      "Ha: p_",
-      group1,
-      " - p_",
-      group2,
-      " != 0\n",
-      sep = ""
-    )
+  cat("\nSimulation-Based Two-Proportion Test\n\n")
+  difference_label <- paste0("Observed difference (", group1, " - ", group2, ")")
+  label_width <- max(28L, nchar(difference_label, type = "width") + 1L)
+  display <- function(label, value) {
+    cat(sprintf("%-*s %s\n", label_width, paste0(label, ":"), value))
   }
-  
-  cat(
-    "\nNumber of simulations:",
-    reps,
-    "\n"
-  )
-  
-  cat(
-    "Simulation p-value:",
-    round(
-      p_value,
-      4
-    ),
-    "\n"
-  )
-  
-  
+  display("Success category", as.character(success))
+  cat("\nGroup 1: ", group1, "\n", sep = "")
+  display("Sample size", n1)
+  display("Number of successes", successes1)
+  display("Number of failures", failures1)
+  display("Sample proportion", sprintf("%.4f", p_hat1))
+  cat("\nGroup 2: ", group2, "\n", sep = "")
+  display("Sample size", n2)
+  display("Number of successes", successes2)
+  display("Number of failures", failures2)
+  display("Sample proportion", sprintf("%.4f", p_hat2))
+  cat("\n")
+  display(difference_label, sprintf("%.4f", observed_difference))
+  operator <- switch(alternative, less = "<", greater = ">", two.sided = "!=")
+  contrast <- paste0("p_", group1, " - p_", group2)
+  cat("\nH0: ", contrast, " = 0\nHa: ", contrast, " ", operator, " 0\n\n", sep = "")
+  display("Number of simulations", reps)
+  display("Extreme outcomes", extreme_count)
+  display("Simulation p-value", if (p_value < 0.0001) {
+    formatC(p_value, format = "e", digits = 4)
+  } else sprintf("%.4f", p_value))
+
   # ============================================================
   # Optional confidence interval: bootstrap the observed data, not H0.
   # This does not alter the null simulation or its p-value.
@@ -1418,7 +1057,15 @@ sim.two.prop <- function(
   ci_bootstrap <- stats::rbinom(reps, n1, p_hat1) / n1 -
     stats::rbinom(reps, n2, p_hat2) / n2
     ci_result <- .bootstrap_interval(ci_bootstrap, conf.level, observed_difference, ci.method)
-    .print_ci(ci_result, conf.level, "difference in proportions (group1 - group2)", ci.method)
+    ci_result$Lower <- pmax(-1, pmin(1, ci_result$Lower))
+    ci_result$Upper <- pmax(-1, pmin(1, ci_result$Upper))
+    cat("\n", format(100 * conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(ci_result$Method, 1, 1)),
+                              substring(ci_result$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display,
+                ci_result$Lower, ci_result$Upper), sep = "")
   }
 
   # ============================================================
@@ -1427,8 +1074,9 @@ sim.two.prop <- function(
   
   # Flag individual simulated outcomes, not histogram midpoints.
   if (plot) {
-  .plot_randomization_hist(difference_random, extreme, 0, observed_difference,
-                             alternative, "Randomized Difference in Proportions", breaks = 30)
+  .plot_simulation(difference_random, extreme, observed_difference, p_value,
+    "Simulation-Based Two-Proportion Test", "Simulated Difference in Proportions",
+    null_value = 0, alternative = alternative)
   }
 
 
@@ -1455,7 +1103,6 @@ sim.two.prop <- function(
       p_hat2 = p_hat2,
       
       observed_difference = observed_difference,
-      difference = observed_difference,
       
       alternative = alternative,
       
@@ -1470,8 +1117,7 @@ sim.two.prop <- function(
       ci.method = if (ci) ci.method else NULL,
       ci_bootstrap = ci_bootstrap,
       
-      difference_random = difference_random,
-      randomization_distribution = difference_random
+      simulated_statistics = difference_random
     )
   )
 }
@@ -1825,167 +1471,31 @@ sim.two.mean <- function(
   # Display results
   # ============================================================
   
-  cat("\n")
-  cat("Simulation-Based Two-Mean Test\n")
-  cat("============================================\n")
-  
-  
-  # ------------------------------------------------------------
-  # Group 1
-  # ------------------------------------------------------------
-  
-  cat(
-    "\nGroup 1:",
-    group1,
-    "\n"
-  )
-  
-  cat(
-    "Sample size:",
-    n1,
-    "\n"
-  )
-  
-  cat(
-    "Sample mean:",
-    round(
-      mean1,
-      4
-    ),
-    "\n"
-  )
-  
-  cat(
-    "Sample standard deviation:",
-    round(
-      sd1,
-      4
-    ),
-    "\n"
-  )
-  
-  
-  # ------------------------------------------------------------
-  # Group 2
-  # ------------------------------------------------------------
-  
-  cat(
-    "\nGroup 2:",
-    group2,
-    "\n"
-  )
-  
-  cat(
-    "Sample size:",
-    n2,
-    "\n"
-  )
-  
-  cat(
-    "Sample mean:",
-    round(
-      mean2,
-      4
-    ),
-    "\n"
-  )
-  
-  cat(
-    "Sample standard deviation:",
-    round(
-      sd2,
-      4
-    ),
-    "\n"
-  )
-  
-  
-  # ------------------------------------------------------------
-  # Observed difference
-  # ------------------------------------------------------------
-  
-  cat(
-    "\nObserved difference (",
-    group1,
-    " - ",
-    group2,
-    "): ",
-    round(
-      observed_difference,
-      4
-    ),
-    "\n",
-    sep = ""
-  )
-  
-  
-  # ============================================================
-  # Display hypotheses
-  cat("\n")
-  # ============================================================
-  
-  cat("\nHypotheses\n")
-  cat("--------------------------------------------\n")
-  
-  cat(
-    "H0: mu_",
-    group1,
-    " - mu_",
-    group2,
-    " = 0\n",
-    sep = ""
-  )
-  
-  if (alternative == "less") {
-    
-    cat(
-      "Ha: mu_",
-      group1,
-      " - mu_",
-      group2,
-      " < 0\n",
-      sep = ""
-    )
-    
-  } else if (alternative == "greater") {
-    
-    cat(
-      "Ha: mu_",
-      group1,
-      " - mu_",
-      group2,
-      " > 0\n",
-      sep = ""
-    )
-    
-  } else {
-    
-    cat(
-      "Ha: mu_",
-      group1,
-      " - mu_",
-      group2,
-      " != 0\n",
-      sep = ""
-    )
+  cat("\nSimulation-Based Two-Mean Test\n\n")
+  difference_label <- paste0("Observed difference (", group1, " - ", group2, ")")
+  label_width <- max(28L, nchar(difference_label, type = "width") + 1L)
+  display <- function(label, value) {
+    cat(sprintf("%-*s %s\n", label_width, paste0(label, ":"), value))
   }
-  
-  cat(
-    "\nNumber of simulations:",
-    reps,
-    "\n"
-  )
-  
-  cat(
-    "Simulation p-value:",
-    round(
-      p_value,
-      4
-    ),
-    "\n"
-  )
-  
-  
+  cat("Group 1: ", group1, "\n", sep = "")
+  display("Sample size", n1)
+  display("Sample mean", sprintf("%.4f", mean1))
+  display("Sample standard deviation", sprintf("%.4f", sd1))
+  cat("\nGroup 2: ", group2, "\n", sep = "")
+  display("Sample size", n2)
+  display("Sample mean", sprintf("%.4f", mean2))
+  display("Sample standard deviation", sprintf("%.4f", sd2))
+  cat("\n")
+  display(difference_label, sprintf("%.4f", observed_difference))
+  operator <- switch(alternative, less = "<", greater = ">", two.sided = "!=")
+  contrast <- paste0("mu_", group1, " - mu_", group2)
+  cat("\nH0: ", contrast, " = 0\nHa: ", contrast, " ", operator, " 0\n\n", sep = "")
+  display("Number of simulations", reps)
+  display("Extreme outcomes", extreme_count)
+  display("Simulation p-value", if (p_value < 0.0001) {
+    formatC(p_value, format = "e", digits = 4)
+  } else sprintf("%.4f", p_value))
+
   # ============================================================
   # Optional confidence interval: bootstrap the observed data, not H0.
   # This does not alter the null simulation or its p-value.
@@ -1993,11 +1503,20 @@ sim.two.mean <- function(
   ci_result <- NULL
   ci_bootstrap <- NULL
   if (ci) {
+    if (sd1 == 0 && sd2 == 0) {
+      warning("Both groups have zero sample variance; the bootstrap confidence intervals are degenerate.")
+    }
   ci_bootstrap <- replicate(reps,
     mean(sample(x1, size = n1, replace = TRUE)) -
     mean(sample(x2, size = n2, replace = TRUE)))
     ci_result <- .bootstrap_interval(ci_bootstrap, conf.level, observed_difference, ci.method)
-    .print_ci(ci_result, conf.level, "difference in means (group1 - group2)", ci.method)
+    cat("\n", format(100 * conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(ci_result$Method, 1, 1)),
+                              substring(ci_result$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display,
+                ci_result$Lower, ci_result$Upper), sep = "")
   }
 
   # ============================================================
@@ -2006,8 +1525,9 @@ sim.two.mean <- function(
   
   # Flag individual simulated outcomes, not histogram midpoints.
   if (plot) {
-  .plot_randomization_hist(difference_random, extreme, 0, observed_difference,
-                             alternative, "Randomized Difference in Means", breaks = 40)
+  .plot_simulation(difference_random, extreme, observed_difference, p_value,
+    "Simulation-Based Two-Mean Test", "Simulated Difference in Means",
+    null_value = 0, alternative = alternative)
   }
 
 
@@ -2031,7 +1551,6 @@ sim.two.mean <- function(
       sd2 = sd2,
       
       observed_difference = observed_difference,
-      difference = observed_difference,
       
       alternative = alternative,
       
@@ -2046,8 +1565,7 @@ sim.two.mean <- function(
       ci.method = if (ci) ci.method else NULL,
       ci_bootstrap = ci_bootstrap,
       
-      difference_random = difference_random,
-      randomization_distribution = difference_random
+      simulated_statistics = difference_random
     )
   )
 }
@@ -2074,6 +1592,82 @@ sim.two.mean <- function(
 }
 #' @export
 print.bootstrap_ci_result <- function(x, ...) {
+  if (identical(x$parameter, "proportion") && !is.null(x$n)) {
+    cat("Bootstrap Confidence Intervals for a Population Proportion\n\n")
+    display <- function(label, value) cat(sprintf("%-29s%s\n", paste0(label, ":"), value))
+    display("Sample size", x$n)
+    display("Success category", x$success)
+    display("Number of successes", x$successes)
+    display("Number of failures", x$failures)
+    display("Observed proportion", sprintf("%.4f", x$estimate))
+    display("Number of bootstrap samples", x$reps)
+    cat("\n", format(100 * x$conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(x$ci$Method, 1, 1)),
+                              substring(x$ci$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display,
+                x$ci$Lower, x$ci$Upper), sep = "")
+    return(invisible(x))
+  }
+  if (startsWith(x$parameter, "difference in proportions (") && !is.null(x$n1)) {
+    cat("Bootstrap Confidence Intervals for a Difference in Population Proportions\n\n")
+    difference_label <- paste0("Observed difference (", x$group1, " - ", x$group2, ")")
+    width <- max(28L, nchar(difference_label, type = "width") + 1L)
+    display <- function(label, value) cat(sprintf("%-*s %s\n", width, paste0(label, ":"), value))
+    display("Success category", x$success)
+    for (i in 1:2) {
+      cat("\nGroup ", i, ": ", x[[paste0("group", i)]], "\n", sep = "")
+      display("Sample size", x[[paste0("n", i)]])
+      display("Number of successes", x[[paste0("successes", i)]])
+      display("Number of failures", x[[paste0("failures", i)]])
+      display("Sample proportion", sprintf("%.4f", x[[paste0("p_hat", i)]]))
+    }
+    cat("\n")
+    display(difference_label, sprintf("%.4f", x$estimate))
+    display("Number of bootstrap samples", x$reps)
+    cat("\n", format(100 * x$conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(x$ci$Method, 1, 1)), substring(x$ci$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display, x$ci$Lower, x$ci$Upper), sep = "")
+    return(invisible(x))
+  }
+  if (identical(x$parameter, "mean") && !is.null(x$n)) {
+    cat("Bootstrap Confidence Intervals for a Population Mean\n\n")
+    display <- function(label, value) cat(sprintf("%-29s%s\n", paste0(label, ":"), value))
+    display("Sample size", x$n)
+    display("Observed sample mean", sprintf("%.4f", x$estimate))
+    display("Sample standard deviation", sprintf("%.4f", x$sd))
+    display("Number of bootstrap samples", x$reps)
+    cat("\n", format(100 * x$conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(x$ci$Method, 1, 1)), substring(x$ci$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display, x$ci$Lower, x$ci$Upper), sep = "")
+    return(invisible(x))
+  }
+  if (startsWith(x$parameter, "difference in means (") && !is.null(x$n1)) {
+    cat("Bootstrap Confidence Intervals for a Difference in Population Means\n\n")
+    difference_label <- paste0("Observed difference (", x$group1, " - ", x$group2, ")")
+    width <- max(28L, nchar(difference_label, type = "width") + 1L)
+    display <- function(label, value) cat(sprintf("%-*s %s\n", width, paste0(label, ":"), value))
+    for (i in 1:2) {
+      cat(if (i == 1L) "Group " else "\nGroup ", i, ": ", x[[paste0("group", i)]], "\n", sep = "")
+      display("Sample size", x[[paste0("n", i)]])
+      display("Sample mean", sprintf("%.4f", x[[paste0("mean", i)]]))
+      display("Sample standard deviation", sprintf("%.4f", x[[paste0("sd", i)]]))
+    }
+    cat("\n")
+    display(difference_label, sprintf("%.4f", x$estimate))
+    display("Number of bootstrap samples", x$reps)
+    cat("\n", format(100 * x$conf.level, trim = TRUE, scientific = FALSE),
+        "% Bootstrap Confidence Intervals\n\n", sep = "")
+    cat(sprintf("%-12s %10s %10s\n", "Method", "Lower", "Upper"))
+    methods_display <- paste0(toupper(substr(x$ci$Method, 1, 1)), substring(x$ci$Method, 2))
+    cat(sprintf("%-12s %10.4f %10.4f\n", methods_display, x$ci$Lower, x$ci$Upper), sep = "")
+    return(invisible(x))
+  }
   cat(sprintf("%g%% bootstrap confidence intervals for %s\n",
               100 * x$conf.level, x$parameter))
   cat(sprintf("Estimate: %.4f\n", x$estimate))
@@ -2081,22 +1675,28 @@ print.bootstrap_ci_result <- function(x, ...) {
   invisible(x)
 }
 
-boot.one.prop <- function(x, success = "Yes", reps = 1000,
+boot.one.prop <- function(x, success = NULL, reps = 1000,
                                   conf.level = 0.95,
                                   ci.method = c("percentile", "basic", "normal")) {
   ci.method <- unique(ci.method)
   reps <- .check_reps(reps)
   .check_ci_options(TRUE, conf.level, ci.method)
-  success <- .check_scalar_label(success, "success")
   if (!is.atomic(x) || is.list(x) || is.complex(x))
     stop("x must be an atomic categorical or numeric vector.")
   x <- x[!is.na(x)]
   if (length(x) < 2L) stop("x must have at least two non-missing observations.")
-  if (!success %in% as.character(x)) stop("success category not found in x.")
+  if (length(unique(as.character(x))) > 2L)
+    stop("x must contain at most two observed categories.")
+  success <- .resolve_success(x, success)
   y <- as.character(x) == success
   estimate <- mean(y)
   boot <- stats::rbinom(reps, size = length(y), prob = estimate) / length(y)
-  .bootstrap_ci_result(estimate, boot, conf.level, ci.method, "proportion", c(0,1))
+  ans <- .bootstrap_ci_result(estimate, boot, conf.level, ci.method, "proportion", c(0,1))
+  ans$n <- length(y)
+  ans$success <- success
+  ans$successes <- sum(y)
+  ans$failures <- sum(!y)
+  ans
 }
 
 boot.one.mean <- function(x, reps = 1000, conf.level = 0.95,
@@ -2110,7 +1710,10 @@ boot.one.mean <- function(x, reps = 1000, conf.level = 0.95,
     stop("x must have at least two finite non-missing observations.")
   estimate <- mean(x)
   boot <- replicate(reps, mean(sample(x, length(x), replace = TRUE)))
-  .bootstrap_ci_result(estimate, boot, conf.level, ci.method, "mean")
+  ans <- .bootstrap_ci_result(estimate, boot, conf.level, ci.method, "mean")
+  ans$n <- length(x)
+  ans$sd <- stats::sd(x)
+  ans
 }
 
 .bootstrap_groups <- function(x, group, group1, group2) {
@@ -2133,26 +1736,52 @@ boot.one.mean <- function(x, reps = 1000, conf.level = 0.95,
   list(a = a, b = b, group1 = group1, group2 = group2)
 }
 
-boot.two.prop <- function(x, group, success = "Yes", group1 = NULL,
+boot.two.prop <- function(x, group, success = NULL, group1 = NULL,
                                   group2 = NULL, reps = 1000,
                                   conf.level = 0.95,
                                   ci.method = c("percentile", "basic", "normal")) {
   ci.method <- unique(ci.method)
   reps <- .check_reps(reps)
   .check_ci_options(TRUE, conf.level, ci.method)
-  success <- .check_scalar_label(success, "success")
   if (!is.atomic(x) || is.list(x) || is.complex(x))
     stop("x must be an atomic categorical or numeric vector.")
+  if (length(x) != length(group)) stop("x and group must have equal lengths.")
+  if (!is.atomic(group) || !is.null(dim(group))) stop("group must be a categorical vector.")
+  keep <- !is.na(x) & !is.na(group)
+  x <- x[keep]
+  group <- droplevels(factor(group[keep]))
+  if (length(unique(as.character(x))) > 2L)
+    stop("x must contain at most two observed categories.")
+  if (nlevels(group) != 2L) stop("group must contain exactly two non-missing groups.")
+  if (xor(is.null(group1), is.null(group2)))
+    stop("Specify both group1 and group2, or leave both as NULL.")
+  if (is.null(group1)) {
+    group1 <- levels(group)[1L]
+    group2 <- levels(group)[2L]
+  }
   g <- .bootstrap_groups(x, group, group1, group2)
-  if (!success %in% as.character(c(g$a, g$b)))
-    stop("success category not found in x.")
-  p1 <- mean(as.character(g$a) == success)
-  p2 <- mean(as.character(g$b) == success)
+  success <- .resolve_success(x, success)
+  y1 <- as.character(g$a) == success
+  y2 <- as.character(g$b) == success
+  p1 <- mean(y1)
+  p2 <- mean(y2)
   estimate <- p1 - p2
-  boot <- stats::rbinom(reps, length(g$a), p1) / length(g$a) -
-          stats::rbinom(reps, length(g$b), p2) / length(g$b)
-  .bootstrap_ci_result(estimate, boot, conf.level, ci.method,
+  boot <- stats::rbinom(reps, length(y1), p1) / length(y1) -
+          stats::rbinom(reps, length(y2), p2) / length(y2)
+  ans <- .bootstrap_ci_result(estimate, boot, conf.level, ci.method,
                        paste0("difference in proportions (",g$group1," - ",g$group2,")"), c(-1,1))
+  ans$success <- success
+  ans$group1 <- g$group1
+  ans$group2 <- g$group2
+  ans$n1 <- length(y1)
+  ans$successes1 <- sum(y1)
+  ans$failures1 <- sum(!y1)
+  ans$p_hat1 <- p1
+  ans$n2 <- length(y2)
+  ans$successes2 <- sum(y2)
+  ans$failures2 <- sum(!y2)
+  ans$p_hat2 <- p2
+  ans
 }
 
 boot.two.mean <- function(x, group, group1 = NULL, group2 = NULL,
@@ -2162,14 +1791,36 @@ boot.two.mean <- function(x, group, group1 = NULL, group2 = NULL,
   reps <- .check_reps(reps)
   .check_ci_options(TRUE, conf.level, ci.method)
   if (!is.numeric(x) || is.complex(x)) stop("x must be numeric.")
+  if (!is.null(dim(x))) stop("x must be a numeric vector.")
+  if (length(x) != length(group)) stop("x and group must have equal lengths.")
+  if (!is.atomic(group) || !is.null(dim(group))) stop("group must be a categorical vector.")
+  keep <- !is.na(x) & !is.na(group)
+  x <- x[keep]
+  group <- droplevels(factor(group[keep]))
+  if (nlevels(group) != 2L) stop("group must contain exactly two non-missing groups.")
+  if (xor(is.null(group1), is.null(group2)))
+    stop("Specify both group1 and group2, or leave both as NULL.")
+  if (is.null(group1)) {
+    group1 <- levels(group)[1L]
+    group2 <- levels(group)[2L]
+  }
   g <- .bootstrap_groups(x, group, group1, group2)
   if (any(!is.finite(c(g$a, g$b)))) stop("x must contain finite values.")
   estimate <- mean(g$a) - mean(g$b)
   boot <- replicate(reps,
     mean(sample(g$a, length(g$a), replace = TRUE)) -
     mean(sample(g$b, length(g$b), replace = TRUE)))
-  .bootstrap_ci_result(estimate, boot, conf.level, ci.method,
+  ans <- .bootstrap_ci_result(estimate, boot, conf.level, ci.method,
                        paste0("difference in means (",g$group1," - ",g$group2,")"))
+  ans$group1 <- g$group1
+  ans$group2 <- g$group2
+  ans$n1 <- length(g$a)
+  ans$mean1 <- mean(g$a)
+  ans$sd1 <- stats::sd(g$a)
+  ans$n2 <- length(g$b)
+  ans$mean2 <- mean(g$b)
+  ans$sd2 <- stats::sd(g$b)
+  ans
 }
 # ------------------------------------------------------------
 # Simulation-based chi-square tests
@@ -2181,61 +1832,6 @@ boot.two.mean <- function(x, group, group1 = NULL, group2 = NULL,
   sum((observed - expected)^2 / expected)
 }
 
-.plot_chisq_simulation <- function(simulated, observed, title) {
-  # Focus on the simulated null distribution rather than stretching
-  # the axis to a potentially distant observed statistic.
-  h <- hist(simulated, breaks = 30, plot = FALSE)
-  edges <- h$breaks
-  lower <- min(edges)
-  upper <- max(edges)
-
-  # Split a bin at the observed cutoff when the cutoff is visible.
-  # This prevents a red bar from extending into the non-extreme region.
-  if (observed > lower && observed < upper) {
-    edges <- sort(unique(c(edges, observed)))
-  }
-
-  tolerance <- 64 * .Machine$double.eps *
-    pmax(1, abs(simulated), abs(observed))
-  extreme <- simulated >= observed - tolerance
-  bins <- findInterval(simulated, edges, rightmost.closed = TRUE)
-  counts <- tabulate(bins, nbins = length(edges) - 1L)
-  red_counts <- tabulate(bins[extreme], nbins = length(edges) - 1L)
-
-  plot(c(lower, upper), c(0, max(1, counts) * 1.18),
-       type = "n", xlab = expression("Simulated " * chi^2 * " statistic"),
-       ylab = "Number of simulations", main = title, bty = "l")
-
-  for (i in seq_along(counts)) {
-    if (counts[i] > 0L) {
-      rect(edges[i], 0, edges[i + 1L], counts[i],
-           col = "lightgray", border = "white")
-      if (red_counts[i] > 0L) {
-        rect(edges[i], 0, edges[i + 1L], red_counts[i],
-             col = "tomato", border = "white")
-      }
-    }
-  }
-
-  if (observed >= lower && observed <= upper) {
-    abline(v = observed, col = "blue", lwd = 1.5)
-  } else {
-    mtext(sprintf("Observed chi-square = %.4f (outside plotted range)",
-                  observed), side = 3, line = 0.2, cex = 0.75,
-          col = "blue")
-  }
-
-  p_value <- (sum(extreme) + 1) / (length(simulated) + 1)
-  legend("topright",
-         legend = c(sprintf("Extreme outcomes: %d / %d",
-                            sum(extreme), length(simulated)),
-                    "Other outcomes",
-                    sprintf("Simulation p-value: %.5f", p_value)),
-         fill = c("tomato", "lightgray", NA),
-         border = c("white", "white", NA), bty = "n", cex = 0.8)
-  invisible(NULL)
-}
-
 .chisq_result <- function(observed_stat, simulated, expected, observed,
                           test, plot) {
   extreme <- simulated >= observed_stat -
@@ -2244,19 +1840,85 @@ boot.two.mean <- function(x, group, group1 = NULL, group2 = NULL,
               p_value = (sum(extreme) + 1) / (length(simulated) + 1),
               extreme_count = sum(extreme), reps = length(simulated),
               observed = observed, expected = expected,
+              contributions = (observed - expected)^2 / expected,
               simulated_statistics = simulated)
   class(ans) <- "chisq_sim_result"
-  if (plot) .plot_chisq_simulation(simulated, observed_stat,
-                                  paste0(test, " (simulation)"))
+  if (plot) .plot_simulation(simulated, extreme, observed_stat, ans$p_value,
+    if (identical(test, "Chi-square goodness-of-fit test"))
+      "Simulation-Based Chi-Square Goodness-of-Fit Test"
+    else "Simulation-Based Chi-Square Test of Independence",
+    expression("Simulated " * chi^2 * " Statistic"))
   ans
 }
 #' @export
 print.chisq_sim_result <- function(x, ...) {
-  cat("Simulation-Based ", x$test, "\n\n", sep = "")
-  cat(sprintf("Observed chi-square: %.4f\n", x$statistic))
-  cat(sprintf("\nNumber of simulations: %d\n", x$reps))
-  cat(sprintf("Simulation p-value: %.5f (%d of %d extreme)\n",
-              x$p_value, x$extreme_count, x$reps))
+  if (identical(x$test, "Chi-square goodness-of-fit test")) {
+    cat("Simulation-Based Chi-Square Goodness-of-Fit Test\n\n")
+    cat(sprintf("%-29s%d\n", "Sample size:", sum(x$observed)))
+    cat(sprintf("%-29s%d\n\n", "Number of categories:", length(x$observed)))
+    categories <- names(x$observed)
+    if (is.null(categories)) categories <- as.character(seq_along(x$observed))
+    width <- max(nchar(c("Category", categories), type = "width"), 12L)
+    cat(sprintf("%-*s %12s %12s %14s\n", width, "Category", "Observed", "Expected", "Contribution"))
+    for (i in seq_along(x$observed)) {
+      cat(sprintf("%-*s %12.0f %12.4f %14.4f\n", width, categories[i],
+                  x$observed[i], x$expected[i], x$contributions[i]))
+    }
+    cat("\nH0: All population category probabilities equal\n",
+        "    their hypothesized values.\n",
+        "Ha: At least one population category probability\n",
+        "    differs from its hypothesized value.\n\n", sep = "")
+    p_display <- if (x$p_value < 0.0001) {
+      formatC(x$p_value, format = "e", digits = 4)
+    } else {
+      sprintf("%.4f", x$p_value)
+    }
+    cat(sprintf("%-29s%.4f\n", "Observed chi-square:", x$statistic))
+    cat(sprintf("%-29s%d\n", "Number of simulations:", x$reps))
+    cat(sprintf("%-29s%d\n", "Extreme outcomes:", x$extreme_count))
+    cat(sprintf("%-29s%s\n", "Simulation p-value:", p_display))
+    return(invisible(x))
+  }
+  cat("Simulation-Based Chi-Square Test of Independence\n\n")
+  obs <- x$observed
+  nr <- nrow(obs); nc <- ncol(obs)
+  rows <- rownames(obs); cols <- colnames(obs)
+  if (is.null(rows)) rows <- as.character(seq_len(nr))
+  if (is.null(cols)) cols <- as.character(seq_len(nc))
+  vars <- names(dimnames(obs))
+  if (is.null(vars)) vars <- c("Row", "Column")
+  vars[is.na(vars) | !nzchar(vars)] <- c("Row", "Column")[is.na(vars) | !nzchar(vars)]
+  cat(sprintf("%-29s%.0f\n", "Sample size:", sum(obs)))
+  cat(sprintf("%-29s%d\n", "Number of rows:", nr))
+  cat(sprintf("%-29s%d\n\n", "Number of columns:", nc))
+  left <- max(nchar(c(rows, vars[1], "  Contribution", "Total"), type = "width"))
+  widths <- vapply(seq_len(nc), function(j) {
+    max(10L, nchar(c(cols[j], sprintf("%.0f", c(obs[, j], sum(obs[, j]))),
+                    sprintf("%.4f", c(x$expected[, j], x$contributions[, j]))), type = "width"))
+  }, integer(1))
+  total_width <- max(10L, nchar(sprintf("%.0f", sum(obs))))
+  line <- function(label, values, total = "") {
+    cat(sprintf("%-*s", left, label),
+        paste(sprintf("%*s", widths, values), collapse = " "),
+        sprintf("%*s", total_width, total), "\n", sep = " ")
+  }
+  cat(strrep(" ", left + 1L), vars[2], "\n", sep = "")
+  line(vars[1], cols, "Total")
+  for (i in seq_len(nr)) {
+    cat("\n", rows[i], "\n", sep = "")
+    line("  Observed", sprintf("%.0f", obs[i, ]), sprintf("%.0f", sum(obs[i, ])))
+    line("  Expected", sprintf("%.4f", x$expected[i, ]))
+    line("  Contribution", sprintf("%.4f", x$contributions[i, ]))
+  }
+  cat("\n")
+  line("Total", sprintf("%.0f", colSums(obs)), sprintf("%.0f", sum(obs)))
+  cat(sprintf("\nH0: %s and %s are independent.\n", vars[1], vars[2]))
+  cat(sprintf("Ha: %s and %s are associated.\n\n", vars[1], vars[2]))
+  p_display <- if (x$p_value < 0.0001) formatC(x$p_value, format = "e", digits = 4) else sprintf("%.4f", x$p_value)
+  cat(sprintf("%-29s%.4f\n", "Observed chi-square:", x$statistic))
+  cat(sprintf("%-29s%d\n", "Number of simulations:", x$reps))
+  cat(sprintf("%-29s%d\n", "Extreme outcomes:", x$extreme_count))
+  cat(sprintf("%-29s%s\n", "Simulation p-value:", p_display))
   invisible(x)
 }
 
@@ -2318,7 +1980,7 @@ sim.chisq.ind <- function(x, y = NULL, reps = 1000, plot = FALSE) {
     a <- factor(x[keep]); b <- factor(y[keep])
     if (nlevels(a) < 2L || nlevels(b) < 2L)
       stop("Each variable must have at least two observed categories.")
-    observed <- table(a, b)
+    observed <- table(a, b, dnn = c("Row", "Column"))
     a <- as.integer(a); b <- as.integer(b)
   }
   if (any(rowSums(observed) == 0) || any(colSums(observed) == 0))
@@ -2357,7 +2019,7 @@ sim.chisq.ind <- function(x, y = NULL, reps = 1000, plot = FALSE) {
 }
 
 .original_sim.one.prop <- sim.one.prop
-sim.one.prop <- function(x, success = 1, p0, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+sim.one.prop <- function(x, success = NULL, p0, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   .original_sim.one.prop(x = resolved_x, success = success, p0 = p0, alternative = alternative, reps = reps, plot = plot, ci = ci, conf.level = conf.level, ci.method = ci.method)
@@ -2371,7 +2033,7 @@ sim.one.mean <- function(x, mu0, alternative = "two.sided", reps = 1000, plot = 
 }
 
 .original_sim.two.prop <- sim.two.prop
-sim.two.prop <- function(x, group, success = 1, group1 = NULL, group2 = NULL, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+sim.two.prop <- function(x, group, success = NULL, group1 = NULL, group2 = NULL, alternative = "two.sided", reps = 1000, plot = FALSE, ci = FALSE, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_group <- .resolve_sim_column(substitute(group), data, caller)
@@ -2387,7 +2049,7 @@ sim.two.mean <- function(x, group, group1 = NULL, group2 = NULL, alternative = "
 }
 
 .original_boot.one.prop <- boot.one.prop
-boot.one.prop <- function(x, success = "Yes", reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+boot.one.prop <- function(x, success = NULL, reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   .original_boot.one.prop(x = resolved_x, success = success, reps = reps, conf.level = conf.level, ci.method = ci.method)
@@ -2401,7 +2063,7 @@ boot.one.mean <- function(x, reps = 1000, conf.level = 0.95, ci.method = c("perc
 }
 
 .original_boot.two.prop <- boot.two.prop
-boot.two.prop <- function(x, group, success = "Yes", group1 = NULL, group2 = NULL, reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
+boot.two.prop <- function(x, group, success = NULL, group1 = NULL, group2 = NULL, reps = 1000, conf.level = 0.95, ci.method = c("percentile", "basic", "normal"), data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_group <- .resolve_sim_column(substitute(group), data, caller)
@@ -2428,17 +2090,19 @@ sim.chisq.ind <- function(x, y = NULL, reps = 1000, plot = FALSE, data = NULL) {
   caller <- parent.frame()
   resolved_x <- .resolve_sim_column(substitute(x), data, caller)
   resolved_y <- if (missing(y) || identical(substitute(y), quote(NULL))) NULL else .resolve_sim_column(substitute(y), data, caller)
-  .original_sim.chisq.ind(x = resolved_x, y = resolved_y, reps = reps, plot = plot)
+  result <- .original_sim.chisq.ind(x = resolved_x, y = resolved_y, reps = reps, plot = plot)
+  if (!is.null(resolved_y)) {
+    variable_name <- function(expr, fallback) {
+      if (is.symbol(expr)) return(as.character(expr))
+      if (is.call(expr) && identical(expr[[1L]], quote(`$`)) && length(expr) == 3L)
+        return(as.character(expr[[3L]]))
+      fallback
+    }
+    vars <- c(variable_name(substitute(x), "Row"),
+              variable_name(substitute(y), "Column"))
+    for (component in c("observed", "expected", "contributions")) {
+      names(dimnames(result[[component]])) <- vars
+    }
+  }
+  result
 }
-
-# Backward-compatible names for existing teaching materials.
-randomization_one_prop_test <- sim.one.prop
-randomization_two_prop_test <- sim.two.prop
-randomization_one_mean_test <- sim.one.mean
-randomization_two_mean_test <- sim.two.mean
-chisq_gof <- sim.chisq.gof
-chisq_ind <- sim.chisq.ind
-bootstrap_one_prop_ci <- boot.one.prop
-bootstrap_two_prop_ci <- boot.two.prop
-bootstrap_one_mean_ci <- boot.one.mean
-bootstrap_two_mean_ci <- boot.two.mean

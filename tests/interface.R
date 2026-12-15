@@ -14,10 +14,10 @@ compare(function() boot.one.mean(Score, data=d, reps=100),
         function() boot.one.mean(d$Score, reps=100))
 compare(function() boot.two.mean(Score, Sex, data=d, reps=100),
         function() boot.two.mean(d$Score, d$Sex, reps=100))
-compare(function() boot.one.prop(Pass, data=d, reps=100),
-        function() boot.one.prop(d$Pass, reps=100))
-compare(function() boot.two.prop(Pass, Sex, data=d, reps=100),
-        function() boot.two.prop(d$Pass, d$Sex, reps=100))
+compare(function() boot.one.prop(Pass, success="Yes", data=d, reps=100),
+        function() boot.one.prop(d$Pass, success="Yes", reps=100))
+compare(function() boot.two.prop(Pass, Sex, success="Yes", data=d, reps=100),
+        function() boot.two.prop(d$Pass, d$Sex, success="Yes", reps=100))
 compare(function() sim.one.mean(Score, mu0=40, data=d, reps=100),
         function() sim.one.mean(d$Score, mu0=40, reps=100))
 compare(function() sim.one.prop(Pass, success="Yes", p0=.5, data=d, reps=100),
